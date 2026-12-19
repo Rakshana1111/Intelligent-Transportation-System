@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Intelligent Transportation System Dashboard</title>
+<meta name="claude:search" content="A demo intelligent transportation system dashboard modelled on the ThingSpeak and Blynk cloud IoT platforms. It shows simulated vehicle count, average speed, congestion, air quality and emergency detection, with live charts, a traffic signal and Blynk-style road device controls, plus setup steps. Similar to an ESP32 smart traffic management panel.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--tx:#1b2430;--mut:#667085;--bd:#e3e8ef;--ac:#2563eb;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;--off:#cbd5e1;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e141b;--card:#18212b;--tx:#e8edf3;--mut:#93a1b3;--bd:#27333f;--ac:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--off:#3a4756;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e141b;--card:#18212b;--tx:#e8edf3;--mut:#93a1b3;--bd:#27333f;--ac:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--off:#3a4756;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1000px;margin:0 auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+h1{font-size:20px;margin:0}
+.pill{font-size:12px;padding:3px 10px;border-radius:99px;background:var(--card);border:1px solid var(--bd);color:var(--mut)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px}
+nav{display:flex;gap:6px;margin:14px 0;flex-wrap:wrap}
+nav button{border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:8px 14px;border-radius:8px;cursor:pointer;font:inherit}
+nav button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px}
+.card h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--mut)}
+.big{font-size:28px;font-weight:700}
+.sub{font-size:12px;color:var(--mut)}
+svg.ch{width:100%;height:120px;display:block;margin-top:6px}
+.ch polyline{fill:none;stroke:var(--ac);stroke-width:2}
+.ch line{stroke:var(--bd)}
+.sw{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.tg{width:46px;height:26px;border-radius:99px;background:var(--off);border:0;position:relative;cursor:pointer;flex:none}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}
+.tg.on{background:var(--ok)}.tg.on::after{left:23px}
+.tab{display:none}.tab.on{display:block}
+h2{font-size:17px;margin:18px 0 8px}
+ol{padding-left:20px}
+code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+pre{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:10px;overflow-x:auto}
+.log{max-height:160px;overflow:auto;font-size:12.5px;color:var(--mut)}
+input[type=range]{width:100%}
+.lights{display:flex;gap:8px;align-items:center;margin-top:6px}
+.lamp{width:22px;height:22px;border-radius:50%;background:var(--off)}
+.lamp.r.on{background:var(--bad)}.lamp.y.on{background:var(--warn)}.lamp.g.on{background:var(--ok)}
+.vms{background:#111;color:#fbbf24;font-family:ui-monospace,Menlo,Consolas,monospace;text-align:center;padding:10px;border-radius:8px;margin-top:6px;letter-spacing:1px}
+.bar{height:10px;border-radius:99px;background:var(--off);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .4s,background .4s}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><h1>🚦 Intelligent Transportation System</h1><div class="sub">Cloud IoT platforms: ThingSpeak (traffic data) + Blynk (road control). Demo data is simulated.</div></div>
+  <div><span class="pill"><span class="dot"></span>ESP32 junction node online</span> <span class="pill" id="clock"></span></div>
+</header>
+<nav id="nav">
+  <button data-t="ov" class="on">Overview</button>
+  <button data-t="ts">ThingSpeak charts</button>
+  <button data-t="bl">Blynk controls</button>
+  <button data-t="su">Setup guide</button>
+</nav>
+
+<section class="tab on" id="ov">
+  <div class="grid">
+    <div class="card"><h3>🚗 Vehicle count</h3><div class="big" id="vC">--</div><div class="sub">Per minute, IR/ultrasonic, Field 1</div></div>
+    <div class="card"><h3>🏎️ Average speed</h3><div class="big" id="vS">--</div><div class="sub">Field 2</div></div>
+    <div class="card"><h3>🚧 Congestion</h3><div class="big" id="vG">--</div><div class="sub" id="vGl">Field 3</div><div class="bar"><i id="gb"></i></div></div>
+    <div class="card"><h3>🌫️ Air quality (CO₂)</h3><div class="big" id="vA">--</div><div class="sub">MQ-135 gas sensor, Field 4</div></div>
+    <div class="card"><h3>🚑 Emergency vehicle</h3><div class="big" id="vE">None</div><div class="sub">RFID / siren detect, Field 5</div></div>
+    <div class="card"><h3>🚦 Signal (live)</h3><div class="lights"><span class="lamp r" id="lr"></span><span class="lamp y" id="ly"></span><span class="lamp g" id="lg"></span><b id="lt" style="margin-left:6px"></b></div><div class="sub">North-South approach</div></div>
+  </div>
+  <h2>Activity log</h2>
+  <div class="card log" id="log"></div>
+</section>
+
+<section class="tab" id="ts">
+  <div class="grid">
+    <div class="card"><h3>Field 1: Vehicle count (per min)</h3><svg class="ch" id="cC" viewBox="0 0 300 120" preserveAspectRatio="none"></svg></div>
+    <div class="card"><h3>Field 2: Average speed (km/h)</h3><svg class="ch" id="cS" viewBox="0 0 300 120" preserveAspectRatio="none"></svg></div>
+    <div class="card"><h3>Field 3: Congestion (%)</h3><svg class="ch" id="cG" viewBox="0 0 300 120" preserveAspectRatio="none"></svg></div>
+    <div class="card"><h3>Field 4: CO₂ (ppm)</h3><svg class="ch" id="cA" viewBox="0 0 300 120" preserveAspectRatio="none"></svg></div>
+  </div>
+  <p class="sub">On real ThingSpeak, the free tier accepts one update every 15 seconds. This demo refreshes every 2 seconds.</p>
+</section>
+
+<section class="tab" id="bl">
+  <div class="grid" id="devs"></div>
+  <div class="card" style="margin-top:12px"><div class="sw"><h3 style="margin:0">⏱️ Green signal time (V5, 10 to 60 s)</h3><b id="fv">30</b></div><input type="range" id="gt" min="10" max="60" value="30"></div>
+  <div class="card" style="margin-top:12px"><h3>📟 Variable message sign (V6)</h3><div class="vms" id="vms">DRIVE SAFELY</div></div>
+  <p class="sub">Each switch maps to a Blynk datastream on a virtual pin. Your ESP32 receives the value in <code>BLYNK_WRITE(Vx)</code>. Turn on Auto mode and the demo adjusts the signal itself from the congestion level.</p>
+</section>
+
+<section class="tab" id="su">
+  <h2>ThingSpeak setup</h2>
+  <ol>
+    <li>Sign up at thingspeak.com and choose <b>Channels → New Channel</b>.</li>
+    <li>Name it <i>Intelligent Transportation</i> and enable Fields 1 to 5: Vehicle count, Speed, Congestion, CO₂, Emergency.</li>
+    <li>Open <b>API Keys</b> and copy the <b>Write API Key</b> and <b>Channel ID</b>.</li>
+    <li>Flash the ESP32 with the sketch below. Add charts in <b>Private View</b>.</li>
+  </ol>
+<pre>#include &lt;WiFi.h&gt;
+#include &lt;HTTPClient.h&gt;
+const char* ssid="WIFI_NAME", *pass="WIFI_PASS";
+String key="YOUR_WRITE_API_KEY";
+volatile int vehicles=0;
+void IRAM_ATTR onVehicle(){ vehicles++; }       // IR sensor on pin 34
+void setup(){ pinMode(34,INPUT); attachInterrupt(34,onVehicle,FALLING);
+  WiFi.begin(ssid,pass); while(WiFi.status()!=WL_CONNECTED) delay(500); }
+void loop(){
+  int gas=analogRead(35);                        // MQ-135
+  int cong=constrain(vehicles*2,0,100);
+  HTTPClient http;
+  http.begin("http://api.thingspeak.com/update?api_key="+key+
+    "&amp;field1="+vehicles+"&amp;field3="+cong+"&amp;field4="+gas);
+  http.GET(); http.end();
+  vehicles=0; delay(20000);
+}</pre>
+  <h2>Blynk setup</h2>
+  <ol>
+    <li>Sign up at blynk.cloud and create a <b>Template</b> (hardware ESP32, connection WiFi).</li>
+    <li>Add datastreams: V0 Signal override, V1 Street lights, V2 Barrier gate, V3 Emergency corridor, V4 Auto mode (Integer 0 to 1), V5 Green time (10 to 60) and V6 Message (String).</li>
+    <li>In <b>Web Dashboard</b> add Switch, Slider and Label widgets linked to those pins, then save the template.</li>
+    <li>Create a <b>Device</b> from the template and copy its <code>BLYNK_AUTH_TOKEN</code>.</li>
+  </ol>
+<pre>#define BLYNK_TEMPLATE_ID "TMPLxxxx"
+#define BLYNK_TEMPLATE_NAME "Intelligent Transport"
+#define BLYNK_AUTH_TOKEN "YOUR_TOKEN"
+#include &lt;WiFi.h&gt;
+#include &lt;BlynkSimpleEsp32.h&gt;
+int greenTime=30;
+BLYNK_WRITE(V1){ digitalWrite(22, param.asInt()); }  // street light relay
+BLYNK_WRITE(V2){ digitalWrite(21, param.asInt()); }  // barrier servo driver
+BLYNK_WRITE(V3){ if(param.asInt()) greenTime=60; }   // emergency corridor
+BLYNK_WRITE(V5){ greenTime=param.asInt(); }
+void setup(){ Blynk.begin(BLYNK_AUTH_TOKEN,"WIFI_NAME","WIFI_PASS");
+  pinMode(22,OUTPUT); pinMode(21,OUTPUT); }
+void loop(){ Blynk.run(); }</pre>
+</section>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("#nav button,.tab").forEach(e=>e.classList.remove("on"));
+  b.classList.add("on");$("#"+b.dataset.t).classList.add("on");
+});
+const devs=[["🚦","Manual signal override","V0"],["💡","Street lights","V1"],["🚧","Barrier gate (closed)","V2"],["🚑","Emergency corridor","V3"],["🤖","Auto traffic mode","V4"]];
+const st=devs.map(()=>false);
+function log(m){const d=document.createElement("div");d.textContent=new Date().toLocaleTimeString()+"  "+m;$("#log").prepend(d)}
+const btn=[];
+devs.forEach((d,i)=>{
+  const c=document.createElement("div");c.className="card";
+  c.innerHTML='<div class="sw"><div><h3>'+d[0]+' '+d[1]+'</h3><div class="sub">Virtual pin '+d[2]+'</div></div><button class="tg" aria-label="'+d[1]+'"></button></div>';
+  const b=c.querySelector("button");btn.push(b);
+  b.onclick=()=>{st[i]=!st[i];b.classList.toggle("on",st[i]);log(d[1]+" turned "+(st[i]?"ON":"OFF")+" ("+d[2]+")");msg()};
+  $("#devs").appendChild(c);
+});
+let gt=30;
+$("#gt").oninput=e=>{gt=+e.target.value;$("#fv").textContent=gt};
+$("#gt").onchange=e=>log("Green time set to "+e.target.value+" s (V5)");
+function msg(){$("#vms").textContent=st[3]?"EMERGENCY - KEEP LEFT":st[2]?"ROAD CLOSED AHEAD":cong>70?"HEAVY TRAFFIC - SLOW":"DRIVE SAFELY"}
+const N=30,data={C:[],S:[],G:[],A:[]};
+let c=40,s=45,cong=40,a=500,phase=0,tick=0,emg=false;
+const ph=[["g","GREEN"],["y","YELLOW"],["r","RED"]];
+function lights(){ph.forEach((p,i)=>$("#l"+p[0]).classList.toggle("on",i===phase));$("#lt").textContent=ph[phase][1]}
+function step(){
+  c+=(Math.random()-.5)*10;c=Math.min(90,Math.max(5,c));
+  cong=Math.min(100,Math.max(5,c*1.1+(st[2]?20:0)+(Math.random()-.5)*8));
+  s=Math.min(70,Math.max(8,70-cong*.6+(Math.random()-.5)*4));
+  a+=(Math.random()-.5)*40+(cong-50)*.3;a=Math.min(1200,Math.max(380,a));
+  [["C",c],["S",s],["G",cong],["A",a]].forEach(([k,v])=>{data[k].push(v);if(data[k].length>N)data[k].shift()});
+  $("#vC").textContent=c.toFixed(0);$("#vS").textContent=s.toFixed(0)+" km/h";
+  $("#vG").textContent=cong.toFixed(0)+" %";$("#vA").textContent=a.toFixed(0)+" ppm";
+  const lv=cong>70?"High":cong>40?"Moderate":"Low";
+  $("#vGl").textContent="Field 3 · "+lv;
+  const g=$("#gb");g.style.width=cong+"%";g.style.background=cong>70?"var(--bad)":cong>40?"var(--warn)":"var(--ok)";
+  emg=st[3]||Math.random()<.06;
+  $("#vE").textContent=emg?"Detected":"None";if(emg&&!st[3])log("Ambulance detected: priority green on approach");
+  if(st[4]){const t=cong>70?50:cong>40?30:15;if(t!==gt){gt=t;$("#gt").value=t;$("#fv").textContent=t;log("Auto mode: green time set to "+t+" s")}}
+  tick+=2;const dur=emg?999:gt/3;
+  if(!st[0]){if(tick>=dur){tick=0;phase=(phase+1)%3}}else{phase=2}
+  if(emg)phase=0;
+  lights();msg();
+  draw("cC",data.C);draw("cS",data.S);draw("cG",data.G);draw("cA",data.A);
+}
+function draw(id,arr){
+  const mn=Math.min(...arr),mx=Math.max(...arr),r=(mx-mn)||1;
+  const pts=arr.map((v,i)=>(i/(N-1)*300).toFixed(1)+","+(110-(v-mn)/r*100).toFixed(1)).join(" ");
+  $("#"+id).innerHTML='<line x1="0" y1="60" x2="300" y2="60"/><polyline points="'+pts+'" vector-effect="non-scaling-stroke"/>';
+}
+for(let i=0;i<N;i++)step();
+setInterval(step,2000);
+setInterval(()=>$("#clock").textContent=new Date().toLocaleTimeString(),1000);
+log("Dashboard started");
+</script>
+</body>
+</html>
